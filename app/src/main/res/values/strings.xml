@@ -39,7 +39,6 @@
     <string name="taken_at">Taken %1$s</string>
     <string name="other_options_all">Other options for all</string>
     <string name="mark_all_profiles">Record for all profiles</string>
-    <string name="other_time_or_skip">Another time or skip</string>
     <string name="mark_taken">Mark as taken</string>
     <string name="intake_complete_body">No more pending intakes.</string>
     <string name="intake_complete_title">All recorded</string>

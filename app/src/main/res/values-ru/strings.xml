@@ -39,7 +39,6 @@
     <string name="taken_at">Принят %1$s</string>
     <string name="other_options_all">Другие варианты для всех</string>
     <string name="mark_all_profiles">Отметить для всех профилей</string>
-    <string name="other_time_or_skip">Другое время или пропустить</string>
     <string name="mark_taken">Отметить как принятые</string>
     <string name="intake_complete_body">Ожидающих приёмов больше нет.</string>
     <string name="intake_complete_title">Всё отмечено</string>

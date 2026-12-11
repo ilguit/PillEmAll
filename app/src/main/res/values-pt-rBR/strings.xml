@@ -38,7 +38,6 @@
     <string name="taken_at">Tomado %1$s</string>
     <string name="other_options_all">Outras opções para todos</string>
     <string name="mark_all_profiles">Registrar para todos os perfis</string>
-    <string name="other_time_or_skip">Outro horário ou pular</string>
     <string name="mark_taken">Marcar como tomadas</string>
     <string name="intake_complete_body">Não há mais tomadas pendentes.</string>
     <string name="intake_complete_title">Tudo registrado</string>

@@ -165,11 +165,16 @@ fun PillsScreen(app: PillsApp, link: Intent?, resumed: Int, consumeLink: () -> U
                 group = ids
                 correcting = false
                 backdating = false
+            },
+            skip = { ids ->
+                notificationActionPerformed = true
+                app.reminders.silence(notificationTarget?.scheduled)
+                act { app.repository.mark(ids, "MISSED", System.currentTimeMillis()) }
             }
         )
         group?.let { ids ->
             val rows = data.intakes.filter { it.id in ids }.sortedWith(compareBy<Intake> { it.scheduled }.thenBy { it.name.lowercase() })
-            ConfirmDialog(rows, data.profiles, now, false, backdating, { group = null }) { selected, decision, actual ->
+            ConfirmDialog(rows, data.profiles, now, false, backdating, { group = null }, showMarkMissed = false) { selected, decision, actual ->
                 notificationActionPerformed = true
                 app.reminders.silence(notificationTarget?.scheduled)
                 act { app.repository.mark(selected, decision, actual) }
@@ -281,9 +286,6 @@ fun PillsScreen(app: PillsApp, link: Intent?, resumed: Int, consumeLink: () -> U
                                     entry.rows.map { Schedule.status(it, now) }.distinct().forEach { StatusBadge(it) }
                                 }
                                 TimelineContents(entry.rows, data.profiles.find { it.id == entry.profileId }?.name ?: "")
-                                if (waiting.isEmpty() && actionable.isNotEmpty()) FilledTonalButton(colors = PillActionColors.confirmTonal(), onClick = {
-                                    group = actionable.map { it.id }.toSet(); correcting = false; backdating = false
-                                }) { Text(resources.getString(R.string.taken_advance)) }
                             }
                             if (waiting.isNotEmpty()) {
                                 Column(Modifier.width(112.dp * LocalDensity.current.fontScale.coerceIn(1f, 1.3f)), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -295,6 +297,15 @@ fun PillsScreen(app: PillsApp, link: Intent?, resumed: Int, consumeLink: () -> U
                                     }
                                     CompactIntakeAction(R.drawable.ic_skip, resources.getString(R.string.skip), colors = PillActionColors.neutral()) {
                                         act { app.repository.mark(waiting.map { it.id }.toSet(), "MISSED", now) }
+                                    }
+                                }
+                            } else if (actionable.isNotEmpty()) {
+                                Column(Modifier.width(112.dp * LocalDensity.current.fontScale.coerceIn(1f, 1.3f)), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    CompactIntakeAction(R.drawable.ic_check, resources.getString(R.string.taken_advance), colors = PillActionColors.confirmTonal()) {
+                                        group = actionable.map { it.id }.toSet(); correcting = false; backdating = false
+                                    }
+                                    CompactIntakeAction(R.drawable.ic_skip, resources.getString(R.string.skip), colors = PillActionColors.neutral()) {
+                                        act { app.repository.mark(actionable.map { it.id }.toSet(), "MISSED", now) }
                                     }
                                 }
                             }
@@ -489,7 +500,7 @@ fun PillsScreen(app: PillsApp, link: Intent?, resumed: Int, consumeLink: () -> U
     }
     group?.let { ids ->
         val rows = data.intakes.filter { it.id in ids }.sortedWith(compareBy<Intake> { it.scheduled }.thenBy { it.name.lowercase() })
-        ConfirmDialog(rows, data.profiles, now, correcting, backdating, { group = null }) { selected, decision, actual ->
+        ConfirmDialog(rows, data.profiles, now, correcting, backdating, { group = null }, showMarkMissed = correcting) { selected, decision, actual ->
             val correction = correcting
             act { app.repository.mark(selected, decision, actual, correction) }; group = null
         }
@@ -504,7 +515,8 @@ fun PillsScreen(app: PillsApp, link: Intent?, resumed: Int, consumeLink: () -> U
     close: () -> Unit,
     markTaken: (Set<String>) -> Unit,
     snooze: (() -> Unit)?,
-    moreActions: (Set<String>) -> Unit
+    moreActions: (Set<String>) -> Unit,
+    skip: (Set<String>) -> Unit
 ) {
     val resources = androidx.compose.ui.platform.LocalResources.current
     BackHandler(onBack = close)
@@ -554,8 +566,13 @@ fun PillsScreen(app: PillsApp, link: Intent?, resumed: Int, consumeLink: () -> U
                         Button(colors = ButtonDefaults.buttonColors(containerColor = PillColors.button, contentColor = PillColors.onButton), modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp), enabled = !busy, onClick = { markTaken(medicineIds) }) {
                             Icon(ImageVector.vectorResource(R.drawable.ic_check), null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(resources.getString(R.string.mark_taken))
                         }
-                        OutlinedButton(colors = PillActionColors.neutral(), modifier = Modifier.fillMaxWidth(), enabled = !busy, onClick = { moreActions(medicineIds) }) {
-                            Text(resources.getString(R.string.other_time_or_skip))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            OutlinedButton(colors = PillActionColors.neutral(), modifier = Modifier.weight(1f), enabled = !busy, onClick = { moreActions(medicineIds) }) {
+                                Icon(ImageVector.vectorResource(R.drawable.ic_clock), null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text(resources.getString(R.string.choose_other_time))
+                            }
+                            OutlinedButton(colors = PillActionColors.neutral(), modifier = Modifier.weight(1f), enabled = !busy, onClick = { skip(medicineIds) }) {
+                                Icon(ImageVector.vectorResource(R.drawable.ic_skip), null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text(resources.getString(R.string.skip))
+                            }
                         }
                     }
                 }
@@ -750,7 +767,7 @@ fun PillsScreen(app: PillsApp, link: Intent?, resumed: Int, consumeLink: () -> U
         if (!valid) Text(resources.getString(R.string.prescription_invalid), color = MaterialTheme.colorScheme.error)
     }
 }
-@Composable private fun ConfirmDialog(rows: List<Intake>, profiles: List<Profile>, now: Long, correction: Boolean, initiallyEditingTime: Boolean, close: () -> Unit, save: (Set<String>, String?, Long) -> Unit) {
+@Composable private fun ConfirmDialog(rows: List<Intake>, profiles: List<Profile>, now: Long, correction: Boolean, initiallyEditingTime: Boolean, close: () -> Unit, showMarkMissed: Boolean = true, save: (Set<String>, String?, Long) -> Unit) {
     val resources = androidx.compose.ui.platform.LocalResources.current
     var selected by remember(rows.map { it.id }) { mutableStateOf(rows.map { it.id }.toSet()) }
     var actual by remember { mutableStateOf(Instant.ofEpochMilli(if (correction) rows.firstOrNull()?.takenAt ?: now else now).atZone(ZoneId.systemDefault()).toLocalDateTime().withSecond(0).withNano(0)) }
@@ -817,7 +834,7 @@ fun PillsScreen(app: PillsApp, link: Intent?, resumed: Int, consumeLink: () -> U
                     if (actualMillis > now) Text(resources.getString(R.string.actual_time_invalid), color = MaterialTheme.colorScheme.error)
                     Button(colors = ButtonDefaults.buttonColors(containerColor = PillColors.button, contentColor = PillColors.onButton), modifier = Modifier.fillMaxWidth(), enabled = selected.isNotEmpty() && actualMillis <= now, onClick = { save(selected, "TAKEN", actualMillis) }) { Text(resources.getString(R.string.save_actual_time)) }
                 }
-                if (correction || rows.filter { it.id in selected }.all { Schedule.status(it, now) == Status.WAITING }) OutlinedButton(colors = PillActionColors.neutral(), modifier = Modifier.fillMaxWidth(), enabled = selected.isNotEmpty(), onClick = { save(selected, "MISSED", now) }) { Text(resources.getString(R.string.mark_missed)) }
+                if (showMarkMissed && (correction || rows.filter { it.id in selected }.all { Schedule.status(it, now) == Status.WAITING })) OutlinedButton(colors = PillActionColors.neutral(), modifier = Modifier.fillMaxWidth(), enabled = selected.isNotEmpty(), onClick = { save(selected, "MISSED", now) }) { Text(resources.getString(R.string.mark_missed)) }
                 if (correction) TextButton(colors = PillActionColors.neutral(), onClick = { save(selected, null, now) }, enabled = selected.isNotEmpty()) { Text(resources.getString(R.string.undo_mark)) }
             }
         }
