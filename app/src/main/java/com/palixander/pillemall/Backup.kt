@@ -13,6 +13,8 @@ data class BackupData(val profiles: List<Profile>, val prescriptions: List<Presc
 
 object BackupFormat {
     const val MAX_BYTES = 32 * 1024 * 1024
+    // Frozen identifier: backups exported by released versions carry it, and changing it
+    // would make those files unreadable.
     private const val FORMAT = "pillsmanager-backup"
     private fun obj(vararg fields: Pair<String, Any?>) = JSONObject().apply {
         fields.forEach { (key, value) -> put(key, value ?: JSONObject.NULL) }

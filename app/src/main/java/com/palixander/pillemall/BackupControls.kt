@@ -96,7 +96,7 @@ fun BackupControls(app: PillsApp, enabled: Boolean) {
                 Text(resources.getString(R.string.backup_description), style = MaterialTheme.typography.bodySmall)
                 FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     OutlinedButton(colors = PillActionColors.neutral(), enabled = enabled && !busy, onClick = {
-                        export.launch("pillsmanager-${LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd-HHmmss"))}.json")
+                        export.launch("pillemall-${LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd-HHmmss"))}.json")
                     }) { Text(resources.getString(R.string.export)) }
                     OutlinedButton(colors = PillActionColors.neutral(), enabled = enabled && !busy, onClick = { import.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }) { Text(resources.getString(R.string.backup_import)) }
                 }
