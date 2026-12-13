@@ -13,6 +13,28 @@ object Presentation {
         .sortedWith(compareBy<PrescriptionTime> { it.time }
             .thenBy { it.prescription.name.lowercase(Locale.ROOT) }.thenBy { it.prescription.id })
 
+    /** Checked notification rows are derived: everything shown minus what the user explicitly unchecked. */
+    fun checkedIds(rows: List<Intake>, unchecked: Set<String>): Set<String> = rows.map { it.id }.toSet() - unchecked
+
+    /**
+     * Zombie popup: an old notification screen is still active, no action was taken and data is
+     * loaded, but its rows have all expired (no matching intake left in WAITING or PLANNED) — the
+     * popup would sit on an empty [EmptyState]. Returns true to reset it back to the main screen.
+     *
+     * Only `targetScheduled` matters (a target's `alarm` flag is irrelevant to this decision). It
+     * is never true while a matching PLANNED intake exists: those rows appear later, once `now`
+     * catches up, and are checked by default — resetting would kill a legitimate popup.
+     */
+    fun shouldResetNotification(targetScheduled: Long?, intakes: List<Intake>, now: Long, rowsEmpty: Boolean, loaded: Boolean, actionPerformed: Boolean): Boolean {
+        if (!loaded || actionPerformed) return false
+        if (!rowsEmpty) return false
+        val anyUpcoming = intakes.any { i ->
+            (targetScheduled == null || i.scheduled == targetScheduled) &&
+                Schedule.status(i, now) in listOf(Status.WAITING, Status.PLANNED)
+        }
+        return !anyUpcoming
+    }
+
     fun timeline(items: List<Intake>, profiles: List<Profile>, now: Long): List<TimelineGroup> {
         val selected = items.groupBy { it.profileId }.values.flatMap { own ->
             val last = own.filter { Schedule.status(it, now) == Status.TAKEN }.maxByOrNull { it.takenAt ?: Long.MIN_VALUE }
