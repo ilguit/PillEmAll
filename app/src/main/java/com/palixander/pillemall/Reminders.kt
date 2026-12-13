@@ -193,7 +193,7 @@ class Reminders(private val context: Context, private val repository: Repository
 private fun BroadcastReceiver.runUpdate(context: Context, summary: Boolean) {
     val pending = goAsync()
     val app = context.applicationContext as PillsApp
-    val lock = context.getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "PillsManager:receiver")
+    val lock = context.getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "PillEmAll:receiver")
     lock.acquire(60_000)
     app.scope.launch {
         try { app.update(deliver = true, summary = summary) }
