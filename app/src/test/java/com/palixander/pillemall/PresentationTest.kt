@@ -29,4 +29,71 @@ class PresentationTest {
         val rows = listOf(intake("old", "p", now - 1000, decision = "TAKEN", takenAt = now - 1000), intake("last", "p", now - 500, decision = "TAKEN", takenAt = now - 500), intake("next", "p", now + 100), intake("later", "p", now + 200))
         assertEquals(listOf("last", "next"), Presentation.timeline(rows, listOf(Profile("p", "П")), now).flatMap { it.rows }.map { it.id })
     }
+    @Test fun emptyUncheckedMarksAllRowsChecked() {
+        val rows = listOf(intake("a", "p", now), intake("b", "p", now))
+        assertEquals(setOf("a", "b"), Presentation.checkedIds(rows, emptySet()))
+    }
+    @Test fun uncheckingIdRemovesItFromChecked() {
+        val rows = listOf(intake("a", "p", now), intake("b", "p", now))
+        assertEquals(setOf("a"), Presentation.checkedIds(rows, setOf("b")))
+    }
+    @Test fun recheckingIdRestoresIt() {
+        val rows = listOf(intake("a", "p", now), intake("b", "p", now))
+        val unchecked = setOf("b")
+        assertEquals(setOf("a"), Presentation.checkedIds(rows, unchecked))
+        assertEquals(setOf("a", "b"), Presentation.checkedIds(rows, unchecked - "b"))
+    }
+    @Test fun lateAppearingRowsAreCheckedByDefault() {
+        // Race: link is processed while intakes are still PLANNED → no rows yet, checked = ∅.
+        val unchecked = emptySet<String>()
+        assertEquals(emptySet<String>(), Presentation.checkedIds(emptyList<Intake>(), unchecked))
+        // now catches up and the same rows appear with the unchanged unchecked set:
+        val lateRows = listOf(intake("A2", "p", now), intake("B2", "p", now))
+        assertEquals(setOf("A2", "B2"), Presentation.checkedIds(lateRows, unchecked))
+    }
+    @Test fun uncheckedIdStaysUncheckedWhenNewRowsAppear() {
+        val unchecked = setOf("A2")
+        val lateRows = listOf(intake("A2", "p", now), intake("B2", "p", now))
+        assertEquals(setOf("B2"), Presentation.checkedIds(lateRows, unchecked))
+    }
+    @Test fun removingRowDoesNotAffectOtherMarks() {
+        val rows = listOf(intake("a", "p", now), intake("b", "p", now), intake("c", "p", now))
+        val unchecked = setOf("b")
+        assertEquals(setOf("a", "c"), Presentation.checkedIds(rows, unchecked))
+        // Row disappears upstream — the remaining rows keep their marks (no pruning needed):
+        assertEquals(setOf("c"), Presentation.checkedIds(rows.filterNot { it.id == "a" }, unchecked))
+    }
+    @Test fun zombieWithNoUpcomingMatchesResets() {
+        // Matching intake has expired (>24h / MISSED) — nothing left in WAITING or PLANNED.
+        val expired = listOf(intake("x", "p", now - 10_000, decision = "MISSED"))
+        assertTrue(Presentation.shouldResetNotification(now - 10_000, expired, now, rowsEmpty = true, loaded = true, actionPerformed = false))
+    }
+    @Test fun latePlannedMatchDoesNotReset() {
+        // Race: the matching intake is still PLANNED (now < scheduled). Rows are empty right now,
+        // but they will appear checked by default once `now` catches up — must NOT reset.
+        val planned = listOf(intake("x", "p", now + 10_000))
+        assertEquals(Status.PLANNED, Schedule.status(planned.single(), now))
+        assertFalse(Presentation.shouldResetNotification(now + 10_000, planned, now, rowsEmpty = true, loaded = true, actionPerformed = false))
+    }
+    @Test fun waitingMatchDoesNotReset() {
+        // A matching intake is already WAITING — its row is shown, so rowsEmpty is false anyway.
+        val waiting = listOf(intake("x", "p", now - 10_000))
+        assertEquals(Status.WAITING, Schedule.status(waiting.single(), now))
+        assertFalse(Presentation.shouldResetNotification(now - 10_000, waiting, now, rowsEmpty = false, loaded = true, actionPerformed = false))
+    }
+    @Test fun actionAlreadyPerformedDoesNotReset() {
+        val expired = listOf(intake("x", "p", now - 10_000, decision = "MISSED"))
+        assertFalse(Presentation.shouldResetNotification(now - 10_000, expired, now, rowsEmpty = true, loaded = true, actionPerformed = true))
+    }
+    @Test fun notLoadedDoesNotReset() {
+        val expired = listOf(intake("x", "p", now - 10_000, decision = "MISSED"))
+        assertFalse(Presentation.shouldResetNotification(now - 10_000, expired, now, rowsEmpty = true, loaded = false, actionPerformed = false))
+    }
+    @Test fun nullTargetMatchesAnyUpcomingIntake() {
+        // A target without a scheduled time matches every intake; an unrelated upcoming one blocks reset.
+        val otherPlanned = listOf(intake("y", "p", now + 10_000))
+        assertFalse(Presentation.shouldResetNotification(null, otherPlanned, now, rowsEmpty = true, loaded = true, actionPerformed = false))
+        // …and with nothing upcoming it resets.
+        assertTrue(Presentation.shouldResetNotification(null, emptyList(), now, rowsEmpty = true, loaded = true, actionPerformed = false))
+    }
 }

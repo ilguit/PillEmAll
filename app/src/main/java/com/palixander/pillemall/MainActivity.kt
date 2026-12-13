@@ -103,7 +103,7 @@ fun PillsScreen(app: PillsApp, link: Intent?, resumed: Int, consumeLink: () -> U
     var busy by remember { mutableStateOf(false) }
     var notificationTarget by remember { mutableStateOf<NotificationTarget?>(null) }
     var notificationActionPerformed by remember { mutableStateOf(false) }
-    var selected by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var uncheckedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     val scope = rememberCoroutineScope()
     fun act(action: suspend () -> Unit) {
         if (busy) return
@@ -134,21 +134,25 @@ fun PillsScreen(app: PillsApp, link: Intent?, resumed: Int, consumeLink: () -> U
             val scheduled = link.getLongExtra("scheduled", Long.MIN_VALUE).takeUnless { it == Long.MIN_VALUE }
             notificationTarget = NotificationTarget(scheduled, link.getBooleanExtra("alarm", false))
             notificationActionPerformed = false
-            val target = notificationTarget!!
-            selected = data.intakes.filter { (target.scheduled == null || it.scheduled == target.scheduled) && Schedule.status(it, now) == Status.WAITING }.map { it.id }.toSet()
+            uncheckedIds = emptySet()
             correcting = false; backdating = false; tab = 0; consumeLink()
         }
-    }
-    LaunchedEffect(notificationTarget) {
-        selected = notificationTarget?.let { target -> data.intakes.filter { (target.scheduled == null || it.scheduled == target.scheduled) && Schedule.status(it, now) == Status.WAITING }.map { it.id }.toSet() }.orEmpty()
     }
     val notificationRows = notificationTarget?.let { target ->
         data.intakes.filter { (target.scheduled == null || it.scheduled == target.scheduled) && Schedule.status(it, now) == Status.WAITING }
     }.orEmpty()
-    LaunchedEffect(notificationRows) { selected = selected.filter { it in notificationRows.map { r -> r.id }.toSet() }.toSet() }
+    val checked = Presentation.checkedIds(notificationRows, uncheckedIds)
     val needsFullScreenAccess = data.prescriptions.any { !it.archived && it.reminderLevel == Reminders.Level.ALARM.name } && !app.reminders.canUseFullScreen()
-    LaunchedEffect(notificationTarget, notificationRows, notificationActionPerformed) {
-        if (notificationTarget != null && notificationActionPerformed && notificationRows.isEmpty()) activity.finish()
+    LaunchedEffect(notificationTarget, notificationRows, notificationActionPerformed, data.loaded, data.intakes, now) {
+        val target = notificationTarget ?: return@LaunchedEffect
+        if (notificationActionPerformed && notificationRows.isEmpty()) {
+            activity.finish()
+        } else if (Presentation.shouldResetNotification(
+            target.scheduled, data.intakes, now,
+            rowsEmpty = notificationRows.isEmpty(), loaded = data.loaded, actionPerformed = notificationActionPerformed
+        )) {
+            notificationTarget = null
+        }
     }
     if (notificationTarget != null) {
         NotificationIntakeScreen(
@@ -178,8 +182,8 @@ fun PillsScreen(app: PillsApp, link: Intent?, resumed: Int, consumeLink: () -> U
                 app.reminders.silence(notificationTarget?.scheduled)
                 act { app.repository.mark(ids, "MISSED", System.currentTimeMillis()) }
             },
-            selected = selected,
-            onToggle = { id -> selected = if (id in selected) selected - id else selected + id }
+            selected = checked,
+            onToggle = { id -> uncheckedIds = if (id in uncheckedIds) uncheckedIds - id else uncheckedIds + id }
         )
         group?.let { ids ->
             val rows = data.intakes.filter { it.id in ids }.sortedWith(compareBy<Intake> { it.scheduled }.thenBy { it.name.lowercase() })
