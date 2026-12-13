@@ -160,5 +160,7 @@
     <string name="reminder_channel_quiet">Напаміны пра лекі · ціхія</string>
     <string name="reminder_channel_noticeable">Напаміны пра лекі · з гукам</string>
     <string name="reminder_channel_alarm">Напаміны пра лекі · будзільнік</string>
+    <string name="medicine_archive">Архіў</string>
+    <string name="medicine_archive_empty">Няма архіваваных лекаў</string>
     <string name="taken_earlier_short">Раней</string>
 </resources>
