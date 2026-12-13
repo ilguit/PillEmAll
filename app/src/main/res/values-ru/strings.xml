@@ -13,7 +13,7 @@
     <string name="phone_zone">По времени телефона · %1$s</string>
     <string name="actual_time_hint">ДД.ММ.ГГГГ ЧЧ:ММ</string>
     <string name="actual_time_title">Фактическое время приёма</string>
-    <string name="choose_other_time">Указать другое время</string>
+    <string name="choose_other_time">Другое время</string>
     <string name="taken_now">Принято сейчас</string>
     <string name="taken_on_time">Принято вовремя</string>
     <string name="dose">Доза: %1$s</string>

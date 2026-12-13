@@ -71,7 +71,7 @@ private fun timeLabel(i: Intake, resources: android.content.res.Resources): Stri
     val local = instant.atZone(ZoneId.systemDefault())
     val original = instant.atZone(ZoneId.of(i.zone))
     val formatter = DateTimeFormatter.ofLocalizedDateTime(java.time.format.FormatStyle.SHORT).withLocale(resources.configuration.locales[0])
-    return local.format(formatter) + if (local.offset != original.offset) " · ${original.format(formatter)} (${i.zone})" else ""
+    return local.format(formatter) + if (local.offset != original.offset) " „ ${original.format(formatter)} (${i.zone})" else ""
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
@@ -103,6 +103,7 @@ fun PillsScreen(app: PillsApp, link: Intent?, resumed: Int, consumeLink: () -> U
     var busy by remember { mutableStateOf(false) }
     var notificationTarget by remember { mutableStateOf<NotificationTarget?>(null) }
     var notificationActionPerformed by remember { mutableStateOf(false) }
+    var selected by remember { mutableStateOf<Set<String>>(emptySet()) }
     val scope = rememberCoroutineScope()
     fun act(action: suspend () -> Unit) {
         if (busy) return
@@ -133,12 +134,18 @@ fun PillsScreen(app: PillsApp, link: Intent?, resumed: Int, consumeLink: () -> U
             val scheduled = link.getLongExtra("scheduled", Long.MIN_VALUE).takeUnless { it == Long.MIN_VALUE }
             notificationTarget = NotificationTarget(scheduled, link.getBooleanExtra("alarm", false))
             notificationActionPerformed = false
+            val target = notificationTarget!!
+            selected = data.intakes.filter { (target.scheduled == null || it.scheduled == target.scheduled) && Schedule.status(it, now) == Status.WAITING }.map { it.id }.toSet()
             correcting = false; backdating = false; tab = 0; consumeLink()
         }
+    }
+    LaunchedEffect(notificationTarget) {
+        selected = notificationTarget?.let { target -> data.intakes.filter { (target.scheduled == null || it.scheduled == target.scheduled) && Schedule.status(it, now) == Status.WAITING }.map { it.id }.toSet() }.orEmpty()
     }
     val notificationRows = notificationTarget?.let { target ->
         data.intakes.filter { (target.scheduled == null || it.scheduled == target.scheduled) && Schedule.status(it, now) == Status.WAITING }
     }.orEmpty()
+    LaunchedEffect(notificationRows) { selected = selected.filter { it in notificationRows.map { r -> r.id }.toSet() }.toSet() }
     val needsFullScreenAccess = data.prescriptions.any { !it.archived && it.reminderLevel == Reminders.Level.ALARM.name } && !app.reminders.canUseFullScreen()
     LaunchedEffect(notificationTarget, notificationRows, notificationActionPerformed) {
         if (notificationTarget != null && notificationActionPerformed && notificationRows.isEmpty()) activity.finish()
@@ -170,7 +177,9 @@ fun PillsScreen(app: PillsApp, link: Intent?, resumed: Int, consumeLink: () -> U
                 notificationActionPerformed = true
                 app.reminders.silence(notificationTarget?.scheduled)
                 act { app.repository.mark(ids, "MISSED", System.currentTimeMillis()) }
-            }
+            },
+            selected = selected,
+            onToggle = { id -> selected = if (id in selected) selected - id else selected + id }
         )
         group?.let { ids ->
             val rows = data.intakes.filter { it.id in ids }.sortedWith(compareBy<Intake> { it.scheduled }.thenBy { it.name.lowercase() })
@@ -318,7 +327,7 @@ fun PillsScreen(app: PillsApp, link: Intent?, resumed: Int, consumeLink: () -> U
                 item { BackupControls(app, enabled = !busy && data.loaded) }
                 item {
                     Button(colors = ButtonDefaults.buttonColors(containerColor = PillColors.button, contentColor = PillColors.onButton), onClick = { editProfile = Profile(name = "") }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp), shape = MaterialTheme.shapes.medium) {
-                        Text("＋", style = MaterialTheme.typography.titleLarge); Spacer(Modifier.width(8.dp)); Text(resources.getString(R.string.add_profile))
+                        Text("+", style = MaterialTheme.typography.titleLarge); Spacer(Modifier.width(8.dp)); Text(resources.getString(R.string.add_profile))
                     }
                 }
                 items(data.profiles, key = { it.id }) { p ->
@@ -516,7 +525,9 @@ fun PillsScreen(app: PillsApp, link: Intent?, resumed: Int, consumeLink: () -> U
     markTaken: (Set<String>) -> Unit,
     snooze: (() -> Unit)?,
     moreActions: (Set<String>) -> Unit,
-    skip: (Set<String>) -> Unit
+    skip: (Set<String>) -> Unit,
+    selected: Set<String>,
+    onToggle: (String) -> Unit
 ) {
     val resources = androidx.compose.ui.platform.LocalResources.current
     BackHandler(onBack = close)
@@ -560,33 +571,37 @@ fun PillsScreen(app: PillsApp, link: Intent?, resumed: Int, consumeLink: () -> U
                         }
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         medicines.sortedBy { it.name.lowercase() }.forEach { medicine ->
-                            MedicineDoseRow(medicine.name, medicine.dose)
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                                Checkbox(checked = medicine.id in selected, onCheckedChange = { onToggle(medicine.id) })
+                                MedicineDoseRow(medicine.name, medicine.dose)
+                            }
                         }
-                        val medicineIds = medicines.map { it.id }.toSet()
-                        Button(colors = ButtonDefaults.buttonColors(containerColor = PillColors.button, contentColor = PillColors.onButton), modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp), enabled = !busy, onClick = { markTaken(medicineIds) }) {
-                            Icon(ImageVector.vectorResource(R.drawable.ic_check), null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(resources.getString(R.string.mark_taken))
+                        val selectedIds = medicines.map { it.id }.filter { it in selected }.toSet()
+                        Button(colors = ButtonDefaults.buttonColors(containerColor = PillColors.button, contentColor = PillColors.onButton), modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp), enabled = !busy && selectedIds.isNotEmpty(), onClick = { markTaken(selectedIds) }) {
+                            Icon(ImageVector.vectorResource(R.drawable.ic_check), null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(resources.getString(R.string.mark_taken) + " (" + selectedIds.size + ")")
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                            OutlinedButton(colors = PillActionColors.neutral(), modifier = Modifier.weight(1f), enabled = !busy, onClick = { moreActions(medicineIds) }) {
-                                Icon(ImageVector.vectorResource(R.drawable.ic_clock), null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text(resources.getString(R.string.choose_other_time))
+                            OutlinedButton(colors = PillActionColors.neutral(), modifier = Modifier.weight(1f), enabled = !busy && selectedIds.isNotEmpty(), onClick = { moreActions(selectedIds) }) {
+                                Icon(ImageVector.vectorResource(R.drawable.ic_clock), null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text(resources.getString(R.string.choose_other_time), style = MaterialTheme.typography.bodySmall)
                             }
-                            OutlinedButton(colors = PillActionColors.neutral(), modifier = Modifier.weight(1f), enabled = !busy, onClick = { skip(medicineIds) }) {
-                                Icon(ImageVector.vectorResource(R.drawable.ic_skip), null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text(resources.getString(R.string.skip))
+                            OutlinedButton(colors = PillActionColors.neutral(), modifier = Modifier.weight(1f), enabled = !busy && selectedIds.isNotEmpty(), onClick = { skip(selectedIds) }) {
+                                Icon(ImageVector.vectorResource(R.drawable.ic_skip), null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text(resources.getString(R.string.skip), style = MaterialTheme.typography.bodySmall)
                             }
                         }
                     }
                 }
             }
             if (groups.size > 1) item {
+                val selectedAll = rows.map { it.id }.filter { it in selected }.toSet()
                 FilledTonalButton(colors = PillActionColors.confirmTonal(),
                     modifier = Modifier.fillMaxWidth(),
-                    enabled = !busy && rows.isNotEmpty(),
-                    onClick = { markTaken(rows.map { it.id }.toSet()) }
-                ) { Text(resources.getString(R.string.mark_all_profiles)) }
+                    enabled = !busy && selectedAll.isNotEmpty(),
+                    onClick = { markTaken(selectedAll) }
+                ) { Text(resources.getString(R.string.mark_all_profiles) + " (" + selectedAll.size + ")") }
                 TextButton(colors = PillActionColors.neutral(),
                     modifier = Modifier.fillMaxWidth(),
-                    enabled = !busy && rows.isNotEmpty(),
-                    onClick = { moreActions(rows.map { it.id }.toSet()) }
+                    enabled = !busy && selectedAll.isNotEmpty(),
+                    onClick = { moreActions(selectedAll) }
                 ) { Text(resources.getString(R.string.other_options_all)) }
             }
         }
