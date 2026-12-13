@@ -21,18 +21,22 @@ object Presentation {
      * loaded, but its rows have all expired (no matching intake left in WAITING or PLANNED) — the
      * popup would sit on an empty [EmptyState]. Returns true to reset it back to the main screen.
      *
-     * Only `targetScheduled` matters (a target's `alarm` flag is irrelevant to this decision). It
-     * is never true while a matching PLANNED intake exists: those rows appear later, once `now`
-     * catches up, and are checked by default — resetting would kill a legitimate popup.
+     * Only `targetScheduled` matters (a target's `alarm` flag is irrelevant to this decision).
+     *
+     * A null target (summary notification) has no specific slot and therefore no `now < scheduled`
+     * race: an empty, fully loaded screen with no action taken is a zombie, so it always resets. A
+     * non-null target is never reset while a matching PLANNED or WAITING intake exists: those rows
+     * appear later, once `now` catches up, and are checked by default — resetting would kill a
+     * legitimate popup.
      */
     fun shouldResetNotification(targetScheduled: Long?, intakes: List<Intake>, now: Long, rowsEmpty: Boolean, loaded: Boolean, actionPerformed: Boolean): Boolean {
         if (!loaded || actionPerformed) return false
         if (!rowsEmpty) return false
-        val anyUpcoming = intakes.any { i ->
-            (targetScheduled == null || i.scheduled == targetScheduled) &&
+        if (targetScheduled == null) return true
+        return intakes.none { i ->
+            i.scheduled == targetScheduled &&
                 Schedule.status(i, now) in listOf(Status.WAITING, Status.PLANNED)
         }
-        return !anyUpcoming
     }
 
     fun timeline(items: List<Intake>, profiles: List<Profile>, now: Long): List<TimelineGroup> {

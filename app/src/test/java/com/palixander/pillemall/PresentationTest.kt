@@ -89,11 +89,24 @@ class PresentationTest {
         val expired = listOf(intake("x", "p", now - 10_000, decision = "MISSED"))
         assertFalse(Presentation.shouldResetNotification(now - 10_000, expired, now, rowsEmpty = true, loaded = false, actionPerformed = false))
     }
-    @Test fun nullTargetMatchesAnyUpcomingIntake() {
-        // A target without a scheduled time matches every intake; an unrelated upcoming one blocks reset.
+    @Test fun nonNullTargetIgnoresOtherUpcomingSlots() {
+        // The target slot expired, but a different slot is still PLANNED — the slot filter keeps that
+        // unrelated intake from blocking the reset.
+        val rows = listOf(intake("x", "p", now - 10_000, decision = "MISSED"), intake("y", "p", now + 10_000))
+        assertTrue(Presentation.shouldResetNotification(now - 10_000, rows, now, rowsEmpty = true, loaded = true, actionPerformed = false))
+    }
+    @Test fun zombieOlderThanADayWithoutDecisionResets() {
+        // Rows expired silently (>24h, still no decision) — nothing is WAITING or PLANNED for the slot.
+        val old = now - Schedule.DAY - 1
+        val rows = listOf(intake("x", "p", old))
+        assertEquals(Status.MISSED, Schedule.status(rows.single(), now))
+        assertTrue(Presentation.shouldResetNotification(old, rows, now, rowsEmpty = true, loaded = true, actionPerformed = false))
+    }
+    @Test fun nullTargetResetsEvenWithUpcomingIntakes() {
+        // A summary notification (null target) has no slot and no `now < scheduled` race, so an
+        // unrelated upcoming intake must not keep it alive.
         val otherPlanned = listOf(intake("y", "p", now + 10_000))
-        assertFalse(Presentation.shouldResetNotification(null, otherPlanned, now, rowsEmpty = true, loaded = true, actionPerformed = false))
-        // …and with nothing upcoming it resets.
+        assertTrue(Presentation.shouldResetNotification(null, otherPlanned, now, rowsEmpty = true, loaded = true, actionPerformed = false))
         assertTrue(Presentation.shouldResetNotification(null, emptyList(), now, rowsEmpty = true, loaded = true, actionPerformed = false))
     }
 }
