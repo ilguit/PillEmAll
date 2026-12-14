@@ -597,6 +597,7 @@ fun PillsScreen(app: PillsApp, link: Intent?, resumed: Int, consumeLink: () -> U
                             val blockIds = medicines.map { it.id }
                             val allSelected = blockIds.isNotEmpty() && blockIds.all { it in selected }
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Spacer(Modifier.width(timeSlot))
                                 Checkbox(
                                     checked = allSelected,
                                     onCheckedChange = { checked ->
