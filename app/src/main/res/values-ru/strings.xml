@@ -139,6 +139,8 @@
     <string name="reminder_level_alarm">Будильник</string>
     <string name="reminder_level_alarm_description">Звонит и отображается поверх приложений, пока вы не ответите</string>
     <string name="snooze_ten_minutes">Отложить на 10 минут</string>
+    <string name="snoozed_until">Отложено до %1$s</string>
+    <string name="expected_intake_time">Приём в %1$s</string>
     <string name="choose_reminder_sound">Выберите мелодию напоминания</string>
     <string name="reminder_sound">Мелодия: %1$s</string>
     <string name="system_default">Системная по умолчанию</string>

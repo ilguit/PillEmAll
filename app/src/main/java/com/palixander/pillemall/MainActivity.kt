@@ -137,8 +137,8 @@ fun PillsScreen(app: PillsApp, link: Intent?, resumed: Int, consumeLink: () -> U
             notificationTarget = NotificationTarget(scheduled, link.getBooleanExtra("alarm", false))
             notificationActionPerformed = false
             notificationTouched = emptySet()
-            snoozeUntil = emptyMap()
             val waitingRows = data.intakes.filter { Schedule.status(it, now) == Status.WAITING }
+            snoozeUntil = waitingRows.map { it.scheduled }.distinct().associateWith { app.reminders.snoozedUntil(it) }
             uncheckedIds = defaultUnchecked(waitingRows, now) { snoozeUntil[it] ?: 0L }
             correcting = false; backdating = false; tab = 0; consumeLink()
         }
@@ -165,7 +165,7 @@ fun PillsScreen(app: PillsApp, link: Intent?, resumed: Int, consumeLink: () -> U
     }
     LaunchedEffect(notificationTarget, notificationRows, now, snoozeUntil, notificationTouched) {
         if (notificationTarget == null) return@LaunchedEffect
-        val defaults = defaultUnchecked(notificationRows, now) { s -> snoozeUntil[s] ?: 0L }
+        val defaults = defaultUnchecked(notificationRows, now) { s -> snoozeUntil[s] ?: app.reminders.snoozedUntil(s) }
         uncheckedIds = (uncheckedIds intersect notificationTouched) + defaults.filterNot { it in notificationTouched }
     }
     if (notificationTarget != null) {
@@ -179,13 +179,18 @@ fun PillsScreen(app: PillsApp, link: Intent?, resumed: Int, consumeLink: () -> U
                 app.reminders.silence(notificationTarget?.scheduled)
                 act { app.repository.mark(ids, "TAKEN", System.currentTimeMillis()) }
             },
-            snooze = if (notificationTarget?.scheduled != null) {{
-                val scheduled = notificationTarget!!.scheduled!!
-                notificationActionPerformed = true
+            snoozes = snoozeUntil,
+            now = now,
+            snoozeAt = { scheduled ->
                 app.reminders.silence(scheduled)
                 app.scope.launch { app.operationLock.withLock { app.reminders.snooze(scheduled) } }
-                activity.finish()
-            }} else null,
+                val current = System.currentTimeMillis()
+                now = current
+                snoozeUntil = snoozeUntil + (scheduled to current + Reminders.SNOOZE_MINUTES * 60_000)
+                val ids = notificationRows.filter { it.scheduled == scheduled }.map { it.id }.toSet()
+                notificationTouched = notificationTouched + ids
+                uncheckedIds = uncheckedIds + ids
+            },
             moreActions = { ids ->
                 group = ids
                 correcting = false
@@ -544,7 +549,9 @@ fun PillsScreen(app: PillsApp, link: Intent?, resumed: Int, consumeLink: () -> U
     busy: Boolean,
     close: () -> Unit,
     markTaken: (Set<String>) -> Unit,
-    snooze: (() -> Unit)?,
+    snoozes: Map<Long, Long>,
+    snoozeAt: (Long) -> Unit,
+    now: Long,
     moreActions: (Set<String>) -> Unit,
     skip: (Set<String>) -> Unit,
     selected: Set<String>,
@@ -554,6 +561,7 @@ fun PillsScreen(app: PillsApp, link: Intent?, resumed: Int, consumeLink: () -> U
     BackHandler(onBack = close)
     val profileNames = profiles.associate { it.id to it.name }
     val groups = rows.groupBy { it.profileId }.entries.sortedBy { profileNames[it.key]?.lowercase() ?: "" }
+    val timeFormat = android.text.format.DateFormat.getTimeFormat(LocalContext.current)
     Scaffold(containerColor = MaterialTheme.colorScheme.background, topBar = {
         PillHeader(title = resources.getString(R.string.reminder_title), close = close)
     }) { padding ->
@@ -563,12 +571,27 @@ fun PillsScreen(app: PillsApp, link: Intent?, resumed: Int, consumeLink: () -> U
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             if (busy) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
-            rows.map { it.scheduled }.distinct().singleOrNull()?.let { scheduled ->
-                item { Text(android.text.format.DateFormat.getTimeFormat(LocalContext.current).format(java.util.Date(scheduled)), style = PillTypography.time) }
-            }
-            if (snooze != null && groups.isNotEmpty()) item {
-                OutlinedButton(colors = PillActionColors.neutral(), modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp), enabled = !busy, onClick = snooze) {
-                    Text(resources.getString(R.string.snooze_ten_minutes))
+            val moments = rows.map { it.scheduled }.distinct().sorted()
+            if (moments.isNotEmpty()) item {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    moments.forEach { scheduled ->
+                        val time = timeFormat.format(java.util.Date(scheduled))
+                        val until = snoozes[scheduled] ?: 0L
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.fillMaxWidth().semantics { contentDescription = resources.getString(R.string.expected_intake_time, time) }
+                        ) {
+                            Text(time, style = PillTypography.time)
+                            if (until > now) {
+                                Text(resources.getString(R.string.snoozed_until, timeFormat.format(java.util.Date(until))), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            } else {
+                                OutlinedButton(colors = PillActionColors.neutral(), enabled = !busy, onClick = { snoozeAt(scheduled) }) {
+                                    Text(resources.getString(R.string.snooze_ten_minutes), style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                        }
+                    }
                 }
             }
             if (groups.isEmpty()) item { EmptyState(resources.getString(R.string.intake_complete_title), resources.getString(R.string.intake_complete_body)) }

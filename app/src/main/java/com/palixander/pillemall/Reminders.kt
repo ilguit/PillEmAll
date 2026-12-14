@@ -95,7 +95,7 @@ class Reminders(private val context: Context, private val repository: Repository
         return id
     }
     private fun snoozeKey(scheduled: Long) = "$SNOOZE_PREFIX$scheduled"
-    private fun snoozedUntil(scheduled: Long) = preferences.getLong(snoozeKey(scheduled), 0L)
+    fun snoozedUntil(scheduled: Long) = preferences.getLong(snoozeKey(scheduled), 0L)
     fun silence(scheduled: Long?) {
         AlarmSoundService.stop(context, scheduled)
         if (scheduled != null) notifications.cancel("intake/$scheduled", 1) else notifications.cancelAll()
