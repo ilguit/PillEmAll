@@ -182,15 +182,6 @@ fun PillsScreen(app: PillsApp, link: Intent?, resumed: Int, consumeLink: () -> U
             },
             snoozes = snoozeUntil,
             now = now,
-            snoozeAt = { scheduled ->
-                app.reminders.silence(scheduled)
-                app.scope.launch { app.operationLock.withLock { app.reminders.snooze(scheduled) } }
-                val current = System.currentTimeMillis()
-                now = current
-                snoozeUntil = snoozeUntil + (scheduled to current + Reminders.SNOOZE_MINUTES * 60_000)
-                val ids = notificationRows.filter { it.scheduled == scheduled }.map { it.id }.toSet()
-                uncheckedIds = uncheckedIds + ids
-            },
             moreActions = { ids ->
                 group = ids
                 correcting = false
@@ -550,7 +541,6 @@ fun PillsScreen(app: PillsApp, link: Intent?, resumed: Int, consumeLink: () -> U
     close: () -> Unit,
     markTaken: (Set<String>) -> Unit,
     snoozes: Map<Long, Long>,
-    snoozeAt: (Long) -> Unit,
     now: Long,
     moreActions: (Set<String>) -> Unit,
     skip: (Set<String>) -> Unit,
@@ -574,29 +564,6 @@ fun PillsScreen(app: PillsApp, link: Intent?, resumed: Int, consumeLink: () -> U
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             if (busy) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
-            val moments = rows.map { it.scheduled }.distinct().sorted()
-            if (moments.isNotEmpty()) item {
-                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    moments.forEach { scheduled ->
-                        val time = timeFormat.format(java.util.Date(scheduled))
-                        val until = snoozes[scheduled] ?: 0L
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            modifier = Modifier.fillMaxWidth().semantics { contentDescription = resources.getString(R.string.expected_intake_time, time) }
-                        ) {
-                            Text(time, style = PillTypography.time)
-                            if (until > now) {
-                                Text(resources.getString(R.string.snoozed_until, timeFormat.format(java.util.Date(until))), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            } else {
-                                OutlinedButton(colors = PillActionColors.neutral(), enabled = !busy, onClick = { snoozeAt(scheduled) }) {
-                                    Text(resources.getString(R.string.snooze_ten_minutes), style = MaterialTheme.typography.bodySmall)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
             if (groups.isEmpty()) item { EmptyState(resources.getString(R.string.intake_complete_title), resources.getString(R.string.intake_complete_body)) }
             items(groups, key = { it.key }) { (profileId, medicines) ->
                 Card(

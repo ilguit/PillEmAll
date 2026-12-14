@@ -142,7 +142,6 @@
     <string name="expected_intakes_title">Ожидаемые приёмы</string>
     <string name="long_waiting">Давно ожидает</string>
     <string name="snoozed_until">Отложено до %1$s</string>
-    <string name="expected_intake_time">Приём в %1$s</string>
     <string name="choose_reminder_sound">Выберите мелодию напоминания</string>
     <string name="reminder_sound">Мелодия: %1$s</string>
     <string name="system_default">Системная по умолчанию</string>

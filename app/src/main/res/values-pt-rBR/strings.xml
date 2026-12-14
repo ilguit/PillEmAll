@@ -154,7 +154,6 @@
     <string name="expected_intakes_title">Tomas pendentes</string>
     <string name="long_waiting">Aguardando há muito</string>
     <string name="snoozed_until">Adiado até %1$s</string>
-    <string name="expected_intake_time">Toma às %1$s</string>
     <string name="choose_reminder_sound">Escolher som do lembrete</string>
     <string name="reminder_sound">Som: %1$s</string>
     <string name="system_default">Padrão do sistema</string>

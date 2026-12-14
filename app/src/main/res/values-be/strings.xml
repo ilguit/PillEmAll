@@ -156,7 +156,6 @@
     <string name="expected_intakes_title">Чакаемыя прыёмы</string>
     <string name="long_waiting">Доўга чакае</string>
     <string name="snoozed_until">Адкладзена да %1$s</string>
-    <string name="expected_intake_time">Прыём у %1$s</string>
     <string name="choose_reminder_sound">Выбраць гук напаміну</string>
     <string name="reminder_sound">Гук: %1$s</string>
     <string name="system_default">Сістэмны па змаўчанні</string>
