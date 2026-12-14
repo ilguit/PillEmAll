@@ -1,6 +1,7 @@
 package com.palixander.pillemall
 
 import android.app.Notification
+import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
 import android.content.pm.ServiceInfo
@@ -26,6 +27,12 @@ class AlarmSoundService : Service() {
                 .setSmallIcon(R.drawable.ic_notification)
                 .setColor(getColor(R.color.notification_accent))
                 .setContentTitle(getString(R.string.reminder_title))
+                .setContentIntent(PendingIntent.getActivity(
+                    this, nextScheduled.hashCode(),
+                    Intent(this, MainActivity::class.java).apply { data = Reminders.deepLink(nextScheduled) },
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                ))
+                .setGroup(Reminders.GROUP)
                 .setOngoing(true)
                 .setCategory(Notification.CATEGORY_ALARM)
                 .setVisibility(Notification.VISIBILITY_PRIVATE)

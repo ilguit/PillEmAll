@@ -27,8 +27,7 @@ class ActivityHostTest {
 }
 
 @RunWith(RobolectricTestRunner::class)
-class RestoredNotificationHostTest {
-    @Test fun permissionGrantedAfterImportStillDeliversWaitingIntake() = kotlinx.coroutines.runBlocking {
+class RestoredNotificationHostTest {    @Test fun permissionGrantedAfterImportStillDeliversWaitingIntake() = kotlinx.coroutines.runBlocking {
         val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
         val application = context.applicationContext as Application
         val db = androidx.room.Room.inMemoryDatabaseBuilder(context, PillsDatabase::class.java).build()
@@ -52,6 +51,54 @@ class RestoredNotificationHostTest {
             manager.cancelAll()
             shadowOf(application).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
             db.close()
+        }
+    }
+}
+
+@RunWith(RobolectricTestRunner::class)
+class NotificationDeepLinkHostTest {
+    private class Host private constructor(
+        val manager: android.app.NotificationManager,
+        val db: PillsDatabase,
+        val reminders: Reminders,
+    ) : AutoCloseable {
+        override fun close() { manager.cancelAll(); db.close() }
+        companion object {
+            fun open(time: Long): Host {
+                val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
+                shadowOf(context.applicationContext as Application).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+                val db = androidx.room.Room.inMemoryDatabaseBuilder(context, PillsDatabase::class.java).build()
+                val repo = Repository(db)
+                kotlinx.coroutines.runBlocking {
+                    repo.dao.saveProfile(Profile("p", "Профиль"))
+                    repo.dao.savePrescription(Prescription("r", "p", "Препарат", "1", "09:00", "2026-01-01", null, "UTC", generatedUntil = time))
+                    repo.dao.insertIntakes(listOf(
+                        Intake("a", "r", "p", "Препарат", "1", "UTC", time - 120_000),
+                        Intake("b", "r", "p", "Препарат", "1", "UTC", time - 60_000)
+                    ))
+                }
+                return Host(context.getSystemService(android.app.NotificationManager::class.java), db, Reminders(context, repo))
+            }
+        }
+    }
+
+    @Test fun summaryOpensIntakeScreen() = kotlinx.coroutines.runBlocking {
+        Host.open(System.currentTimeMillis()).use { host ->
+            host.reminders.reconcile(true, false)
+            val summary = host.manager.activeNotifications.single { it.tag == Reminders.SUMMARY }
+            val intent = shadowOf(summary.notification.contentIntent).savedIntent
+            assertEquals("pills://intake/all", intent.data.toString())
+            assertEquals(MainActivity::class.java.name, intent.component?.className)
+        }
+    }
+
+    @Test fun childOpensItsMoment() = kotlinx.coroutines.runBlocking {
+        Host.open(System.currentTimeMillis()).use { host ->
+            host.reminders.reconcile(true, false)
+            val child = host.manager.activeNotifications.first { it.tag?.startsWith("intake/") == true }
+            val intent = shadowOf(child.notification.contentIntent).savedIntent
+            assertEquals("pills://intake/${child.tag}", intent.data.toString())
+            assertEquals(MainActivity::class.java.name, intent.component?.className)
         }
     }
 }

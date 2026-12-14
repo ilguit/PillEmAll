@@ -40,9 +40,13 @@ class Reminders(private val context: Context, private val repository: Repository
         const val NOTICEABLE_CHANNEL = "medication_noticeable"
         const val ALARM_CHANNEL = "medication_alarm"
         const val SUMMARY = "recovery"
+        const val GROUP = "medication"
         private const val PREFS = "reminder_preferences"
         private const val SNOOZE_PREFIX = "snooze/"
         const val SNOOZE_MINUTES = 10L
+        fun intakeTag(scheduled: Long) = "intake/$scheduled"
+        fun deepLink(scheduled: Long?): Uri =
+            Uri.parse("pills://intake/" + (scheduled?.let(::intakeTag) ?: "all"))
     }
     private val preferences = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     suspend fun afterRestore() {
@@ -65,7 +69,7 @@ class Reminders(private val context: Context, private val repository: Repository
     fun exact() = alarms.canScheduleExactAlarms()
     private fun alarmIntent() = PendingIntent.getBroadcast(context, 0, Intent(context, ReminderReceiver::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     private fun medicationIntent() = PendingIntent.getBroadcast(context, 1, Intent(context, ReminderReceiver::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-    private fun key(i: Intake) = "intake/${i.scheduled}"
+    private fun key(i: Intake) = intakeTag(i.scheduled)
     private fun createChannels() {
         val quiet = NotificationChannel(CHANNEL, context.getString(R.string.reminder_channel_quiet), NotificationManager.IMPORTANCE_LOW).apply {
             description = context.getString(R.string.reminder_level_quiet_description)
@@ -108,10 +112,10 @@ class Reminders(private val context: Context, private val repository: Repository
         reconcile(deliver = false, summary = false)
     }
     private fun notify(tag: String, scheduled: Long? = null, requestedLevel: Level = Level.QUIET, sound: String? = null) {
-        val actualLevel = if (tag == SUMMARY) Level.QUIET else requestedLevel
-        val channelId = createSoundChannel(actualLevel, if (tag == SUMMARY) null else sound)
+        val actualLevel = requestedLevel
+        val channelId = createSoundChannel(actualLevel, sound)
         val intent = Intent(context, MainActivity::class.java).apply {
-            data = Uri.parse("pills://intake/$tag")
+            data = deepLink(scheduled)
             if (scheduled != null) putExtra("scheduled", scheduled)
             putExtra("alarm", actualLevel == Level.ALARM)
         }
@@ -119,6 +123,7 @@ class Reminders(private val context: Context, private val repository: Repository
         val builder = Notification.Builder(context, channelId).setSmallIcon(R.drawable.ic_notification).setColor(context.getColor(R.color.notification_accent))
             .setContentTitle(context.getString(R.string.reminder_title)).setContentIntent(tap).setAutoCancel(true)
             .setVisibility(Notification.VISIBILITY_PRIVATE).setCategory(Notification.CATEGORY_REMINDER)
+            .setGroup(GROUP)
             .setPublicVersion(Notification.Builder(context, channelId).setSmallIcon(R.drawable.ic_notification).setColor(context.getColor(R.color.notification_accent)).setContentTitle(context.getString(R.string.reminder_title)).build())
             .setTimeoutAfter(Schedule.DAY)
         if (scheduled != null) {
@@ -136,6 +141,40 @@ class Reminders(private val context: Context, private val repository: Repository
             if (actualLevel == Level.ALARM && scheduled != null) AlarmSoundService.start(context, scheduled, sound)
         } catch (_: SecurityException) { /* Permission may be revoked between check and delivery. */ }
     }
+    private fun notifySummary() {
+        val tap = PendingIntent.getActivity(
+            context, SUMMARY.hashCode(),
+            Intent(context, MainActivity::class.java).apply { data = deepLink(null) },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val public = Notification.Builder(context, CHANNEL).setSmallIcon(R.drawable.ic_notification)
+            .setColor(context.getColor(R.color.notification_accent))
+            .setContentTitle(context.getString(R.string.reminder_title)).build()
+        val notification = Notification.Builder(context, CHANNEL)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setColor(context.getColor(R.color.notification_accent))
+            .setContentTitle(context.getString(R.string.reminder_title))
+            .setContentText(context.getString(R.string.expected_intakes_title))
+            .setContentIntent(tap)
+            .setGroup(GROUP).setGroupSummary(true)
+            .setOnlyAlertOnce(true).setAutoCancel(false)
+            .setVisibility(Notification.VISIBILITY_PRIVATE)
+            .setCategory(Notification.CATEGORY_REMINDER)
+            .setPublicVersion(public)
+            .setTimeoutAfter(Schedule.DAY)
+            .build()
+        try { notifications.notify(SUMMARY, 1, notification) } catch (_: SecurityException) { }
+    }
+    private fun syncSummary(standalone: Boolean) {
+        if (standalone) return // boot/restore summary lives on its own, there are no children
+        val active = notifications.activeNotifications
+        val hasSummary = active.any { it.tag == SUMMARY }
+        val members = active.count { it.tag != SUMMARY }
+        when {
+            members >= 2 -> if (!hasSummary) notifySummary()
+            hasSummary -> notifications.cancel(SUMMARY, 1)
+        }
+    }
     suspend fun reconcile(deliver: Boolean, summary: Boolean) {
         createChannels()
         val now = System.currentTimeMillis()
@@ -150,7 +189,7 @@ class Reminders(private val context: Context, private val repository: Repository
             val fresh = waiting.filterNot { it.notified }.filter { snoozedUntil(it.scheduled) <= now }
             if (summary && waiting.isNotEmpty()) {
                 notifications.cancelAll()
-                notify(SUMMARY)
+                notifySummary()
                 repository.dao.updateIntakes(waiting.map { it.copy(notified = true) })
             } else if (!summary) {
                 fresh.groupBy(::key).forEach { (tag, list) ->
@@ -170,7 +209,7 @@ class Reminders(private val context: Context, private val repository: Repository
             snoozed.minOrNull()
         ).minOrNull()
         if (medication != null) {
-            val show = PendingIntent.getActivity(context, 1, Intent(context, MainActivity::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            val show = PendingIntent.getActivity(context, 1, Intent(context, MainActivity::class.java).apply { data = deepLink(null) }, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
             try {
                 if (exact()) alarms.setAlarmClock(AlarmManager.AlarmClockInfo(medication, show), medicationIntent())
                 else alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, medication, medicationIntent())
@@ -188,6 +227,7 @@ class Reminders(private val context: Context, private val repository: Repository
                 else alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, alarmIntent())
             } catch (_: SecurityException) { alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, alarmIntent()) }
         } else alarms.cancel(alarmIntent())
+        syncSummary(summary)
     }
 }
 private fun BroadcastReceiver.runUpdate(context: Context, summary: Boolean) {

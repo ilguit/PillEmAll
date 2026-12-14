@@ -34,6 +34,12 @@ abstract class ReminderContract {
         val rows = listOf("a", "b").map { Intake(it, "rx", "notification-test", "Секретное лекарство", "1 таблетка", "UTC", due) }
         repo.dao.insertIntakes(rows); return rows
     }
+    private suspend fun seedAt(vararg times: Long): List<Intake> {
+        val rows = times.mapIndexed { index, time ->
+            Intake("m$index", "rx", "notification-test", "Секретное лекарство", "1 таблетка", "UTC", time)
+        }
+        repo.dao.insertIntakes(rows); return rows
+    }
     private fun active() = manager.activeNotifications
     @Test fun groupPrivacyPartialConfirmationAndNoRepeat() = runBlocking {
         val rows = seed(); reminders.reconcile(true, false)
@@ -78,6 +84,38 @@ abstract class ReminderContract {
         manager.cancelAll()
         reminders.reconcile(true, false)
         assertTrue(active().isEmpty())
+    }
+    @Test fun groupedMomentsGetSummaryThatOpensIntakeScreen() = runBlocking {
+        val now = System.currentTimeMillis()
+        val rows = seedAt(now - 120_000, now - 60_000)
+        reminders.reconcile(true, false)
+
+        val active = active()
+        val tags = active.map { it.tag }.toSet()
+        assertEquals(setOf(Reminders.intakeTag(rows[0].scheduled), Reminders.intakeTag(rows[1].scheduled), Reminders.SUMMARY), tags)
+        val summary = active.single { it.tag == Reminders.SUMMARY }
+        assertTrue(summary.notification.flags and android.app.Notification.FLAG_GROUP_SUMMARY != 0)
+        assertTrue(active.filter { it.tag != Reminders.SUMMARY }.all { it.notification.group == Reminders.GROUP })
+    }
+    @Test fun summaryDisappearsWhenOneMomentRemains() = runBlocking {
+        val now = System.currentTimeMillis()
+        val rows = seedAt(now - 120_000, now - 60_000)
+        reminders.reconcile(true, false)
+        assertEquals(Reminders.SUMMARY, active().single { it.tag == Reminders.SUMMARY }.tag)
+
+        repo.mark(setOf(rows.first().id), "TAKEN")
+        reminders.reconcile(false, false)
+
+        assertNull(active().singleOrNull { it.tag == Reminders.SUMMARY })
+        assertEquals(Reminders.intakeTag(rows.last().scheduled), active().single().tag)
+    }
+    @Test fun singleMomentHasNoSummary() = runBlocking {
+        seedAt(System.currentTimeMillis() - 60_000)
+        reminders.reconcile(true, false)
+
+        assertEquals(1, active().size)
+        assertNotEquals(Reminders.SUMMARY, active().single().tag)
+        assertEquals(Reminders.GROUP, active().single().notification.group)
     }
     @Test fun expiredNeverNotifies() = runBlocking {
         repo.dao.insertIntakes(listOf(Intake("old", "rx", "notification-test", "Имя", "Доза", "UTC", System.currentTimeMillis() - Schedule.DAY)))
