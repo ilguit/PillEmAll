@@ -189,7 +189,6 @@ fun PillsScreen(app: PillsApp, link: Intent?, resumed: Int, consumeLink: () -> U
                 now = current
                 snoozeUntil = snoozeUntil + (scheduled to current + Reminders.SNOOZE_MINUTES * 60_000)
                 val ids = notificationRows.filter { it.scheduled == scheduled }.map { it.id }.toSet()
-                notificationTouched = notificationTouched + ids
                 uncheckedIds = uncheckedIds + ids
             },
             moreActions = { ids ->
