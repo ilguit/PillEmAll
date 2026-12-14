@@ -30,6 +30,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -551,7 +552,15 @@ fun PillsScreen(app: PillsApp, link: Intent?, resumed: Int, consumeLink: () -> U
     BackHandler(onBack = close)
     val profileNames = profiles.associate { it.id to it.name }
     val groups = rows.groupBy { it.profileId }.entries.sortedBy { profileNames[it.key]?.lowercase() ?: "" }
-    val timeFormat = android.text.format.DateFormat.getTimeFormat(LocalContext.current)
+    val context = LocalContext.current
+    val timeFormat = remember(context) { android.text.format.DateFormat.getTimeFormat(context) }
+    val timeStyle = MaterialTheme.typography.labelLarge
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val timeSlot = remember(rows, timeFormat, timeStyle, density) {
+        rows.maxOfOrNull { measurer.measure(timeFormat.format(java.util.Date(it.scheduled)), timeStyle).size.width }
+            ?.let { with(density) { it.toDp() } }
+    } ?: 0.dp
     val listState = rememberLazyListState()
     LaunchedEffect(Unit) { listState.scrollToItem(0) }
     Scaffold(containerColor = MaterialTheme.colorScheme.background, topBar = {
@@ -598,8 +607,8 @@ fun PillsScreen(app: PillsApp, link: Intent?, resumed: Int, consumeLink: () -> U
                             ) {
                                 Text(
                                     time,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    modifier = Modifier.padding(top = 6.dp),
+                                    style = timeStyle,
+                                    modifier = Modifier.width(timeSlot).padding(top = 6.dp),
                                     color = if (long) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 Spacer(Modifier.width(10.dp))
