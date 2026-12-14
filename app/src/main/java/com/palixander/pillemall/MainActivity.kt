@@ -151,6 +151,8 @@ fun PillsScreen(app: PillsApp, link: Intent?, resumed: Int, consumeLink: () -> U
             target.scheduled, data.intakes, now,
             rowsEmpty = notificationRows.isEmpty(), loaded = data.loaded, actionPerformed = notificationActionPerformed
         )) {
+            target.scheduled?.let { app.reminders.silence(it) }
+            uncheckedIds = emptySet()
             notificationTarget = null
         }
     }
