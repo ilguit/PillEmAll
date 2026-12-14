@@ -139,6 +139,8 @@
     <string name="reminder_level_alarm">Alarm</string>
     <string name="reminder_level_alarm_description">Rings and appears over other apps until you respond</string>
     <string name="snooze_ten_minutes">Snooze for 10 minutes</string>
+    <string name="expected_intakes_title">Pending intakes</string>
+    <string name="long_waiting">Waiting long</string>
     <string name="snoozed_until">Snoozed until %1$s</string>
     <string name="expected_intake_time">Intake at %1$s</string>
     <string name="choose_reminder_sound">Choose reminder sound</string>

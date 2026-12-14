@@ -153,6 +153,8 @@
     <string name="reminder_level_alarm">Будзільнік</string>
     <string name="reminder_level_alarm_description">Гучыць і паказваецца па-над іншымі праграмамі, пакуль вы не адкажаце</string>
     <string name="snooze_ten_minutes">Адкласці на 10 хвілін</string>
+    <string name="expected_intakes_title">Чакаемыя прыёмы</string>
+    <string name="long_waiting">Доўга чакае</string>
     <string name="snoozed_until">Адкладзена да %1$s</string>
     <string name="expected_intake_time">Прыём у %1$s</string>
     <string name="choose_reminder_sound">Выбраць гук напаміну</string>

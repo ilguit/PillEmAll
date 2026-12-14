@@ -19,6 +19,7 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -562,11 +563,14 @@ fun PillsScreen(app: PillsApp, link: Intent?, resumed: Int, consumeLink: () -> U
     val profileNames = profiles.associate { it.id to it.name }
     val groups = rows.groupBy { it.profileId }.entries.sortedBy { profileNames[it.key]?.lowercase() ?: "" }
     val timeFormat = android.text.format.DateFormat.getTimeFormat(LocalContext.current)
+    val listState = rememberLazyListState()
+    LaunchedEffect(Unit) { listState.scrollToItem(0) }
     Scaffold(containerColor = MaterialTheme.colorScheme.background, topBar = {
-        PillHeader(title = resources.getString(R.string.reminder_title), close = close)
+        PillHeader(title = resources.getString(R.string.expected_intakes_title), close = close)
     }) { padding ->
         LazyColumn(
             Modifier.fillMaxSize().padding(padding),
+            state = listState,
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
@@ -614,10 +618,30 @@ fun PillsScreen(app: PillsApp, link: Intent?, resumed: Int, consumeLink: () -> U
                             }
                         }
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                        medicines.sortedBy { it.name.lowercase() }.forEach { medicine ->
-                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                        medicines.sortedWith(compareBy<Intake> { it.scheduled }.thenBy { it.name.lowercase() }).forEach { medicine ->
+                            val time = timeFormat.format(java.util.Date(medicine.scheduled))
+                            val long = isLongWaiting(medicine, now)
+                            val until = snoozes[medicine.scheduled] ?: 0L
+                            val snoozeText = if (until > now) resources.getString(R.string.snoozed_until, timeFormat.format(java.util.Date(until))) else null
+                            val longText = if (long) resources.getString(R.string.long_waiting) else null
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.fillMaxWidth().semantics {
+                                    contentDescription = listOfNotNull(time, medicine.name, longText, snoozeText).joinToString(", ")
+                                }
+                            ) {
+                                Text(
+                                    time,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = if (long) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Spacer(Modifier.width(10.dp))
                                 Checkbox(checked = medicine.id in selected, onCheckedChange = { onToggle(medicine.id) })
-                                MedicineDoseRow(medicine.name, medicine.dose)
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    MedicineDoseRow(medicine.name, medicine.dose)
+                                    longText?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+                                    snoozeText?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                                }
                             }
                         }
                         val selectedIds = medicines.map { it.id }.filter { it in selected }.toSet()
