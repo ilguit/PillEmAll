@@ -178,7 +178,7 @@ fun PillsScreen(app: PillsApp, link: Intent?, resumed: Int, consumeLink: () -> U
             close = activity::finish,
             markTaken = { ids ->
                 notificationActionPerformed = true
-                app.reminders.silence(notificationTarget?.scheduled)
+                notificationTarget?.scheduled?.let { app.reminders.silence(it) }
                 act { app.repository.mark(ids, "TAKEN", System.currentTimeMillis()) }
             },
             snoozes = snoozeUntil,
@@ -190,7 +190,7 @@ fun PillsScreen(app: PillsApp, link: Intent?, resumed: Int, consumeLink: () -> U
             },
             skip = { ids ->
                 notificationActionPerformed = true
-                app.reminders.silence(notificationTarget?.scheduled)
+                notificationTarget?.scheduled?.let { app.reminders.silence(it) }
                 act { app.repository.mark(ids, "MISSED", System.currentTimeMillis()) }
             },
             selected = checked,
@@ -203,7 +203,7 @@ fun PillsScreen(app: PillsApp, link: Intent?, resumed: Int, consumeLink: () -> U
             val rows = data.intakes.filter { it.id in ids }.sortedWith(compareBy<Intake> { it.scheduled }.thenBy { it.name.lowercase() })
             ConfirmDialog(rows, data.profiles, now, false, backdating, { group = null }, showMarkMissed = false) { selected, decision, actual ->
                 notificationActionPerformed = true
-                app.reminders.silence(notificationTarget?.scheduled)
+                notificationTarget?.scheduled?.let { app.reminders.silence(it) }
                 act { app.repository.mark(selected, decision, actual) }
                 group = null
             }
