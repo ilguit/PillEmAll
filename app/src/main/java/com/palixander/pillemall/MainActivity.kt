@@ -593,6 +593,19 @@ fun PillsScreen(app: PillsApp, link: Intent?, resumed: Int, consumeLink: () -> U
                             }
                         }
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        if (medicines.size > 4) {
+                            val blockIds = medicines.map { it.id }
+                            val allSelected = blockIds.isNotEmpty() && blockIds.all { it in selected }
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Checkbox(
+                                    checked = allSelected,
+                                    onCheckedChange = { checked ->
+                                        blockIds.forEach { id -> if ((id in selected) != checked) onToggle(id) }
+                                    }
+                                )
+                                Text(resources.getString(R.string.select_all))
+                            }
+                        }
                         medicines.sortedWith(compareBy<Intake> { it.scheduled }.thenBy { it.name.lowercase() }).forEach { medicine ->
                             val time = timeFormat.format(java.util.Date(medicine.scheduled))
                             val long = isLongWaiting(medicine, now)
