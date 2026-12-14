@@ -109,4 +109,29 @@ class PresentationTest {
         assertTrue(Presentation.shouldResetNotification(null, otherPlanned, now, rowsEmpty = true, loaded = true, actionPerformed = false))
         assertTrue(Presentation.shouldResetNotification(null, emptyList(), now, rowsEmpty = true, loaded = true, actionPerformed = false))
     }
+    @Test fun longWaitingBoundaryIsStrict() {
+        assertEquals(10_800_000L, LONG_WAITING)
+        // Exactly 3 hours old is not long-waiting; one millisecond more is.
+        assertFalse(isLongWaiting(intake("edge", "p", now - LONG_WAITING), now))
+        assertTrue(isLongWaiting(intake("over", "p", now - LONG_WAITING - 1), now))
+    }
+    @Test fun nonWaitingStatusesAreNeverLongWaiting() {
+        assertFalse(isLongWaiting(intake("future", "p", now + 1000), now))
+        assertFalse(isLongWaiting(intake("taken", "p", now - LONG_WAITING * 2, decision = "TAKEN", takenAt = now - 1000), now))
+        assertFalse(isLongWaiting(intake("missed", "p", now - LONG_WAITING * 2, decision = "MISSED"), now))
+    }
+    @Test fun defaultUncheckedOnlyLongWaitingAndSnoozedRows() {
+        val rows = listOf(
+            intake("normal", "p", now - 100),
+            intake("long", "p", now - LONG_WAITING - 1),
+            intake("snoozed", "p", now - 200),
+        )
+        val snoozedUntil = { scheduled: Long -> if (scheduled == now - 200) now + 10_000 else 0L }
+        assertEquals(setOf("long", "snoozed"), defaultUnchecked(rows, now, snoozedUntil))
+    }
+    @Test fun expiredSnoozeLeavesRowChecked() {
+        val rows = listOf(intake("normal", "p", now - 100))
+        val expired = { _: Long -> now }
+        assertEquals(emptySet<String>(), defaultUnchecked(rows, now, expired))
+    }
 }

@@ -55,3 +55,12 @@ object Presentation {
         }.sortedWith(compareBy<TimelineGroup> { it.scheduled }.thenBy { names[it.profileId] ?: "" }.thenBy { it.profileId })
     }
 }
+
+const val LONG_WAITING = 3 * 60 * 60_000L
+
+fun isLongWaiting(i: Intake, now: Long): Boolean =
+    Schedule.status(i, now) == Status.WAITING && now - i.scheduled > LONG_WAITING
+
+/** Rows the user should tick themselves: long-waiting and snoozed ones. */
+fun defaultUnchecked(rows: List<Intake>, now: Long, snoozedUntil: (Long) -> Long): Set<String> =
+    rows.filter { isLongWaiting(it, now) || snoozedUntil(it.scheduled) > now }.map { it.id }.toSet()
