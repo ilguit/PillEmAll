@@ -591,7 +591,7 @@ fun PillsScreen(app: PillsApp, link: Intent?, resumed: Int, consumeLink: () -> U
                             val snoozeText = if (until > now) resources.getString(R.string.snoozed_until, timeFormat.format(java.util.Date(until))) else null
                             val longText = if (long) resources.getString(R.string.long_waiting) else null
                             Row(
-                                verticalAlignment = Alignment.CenterVertically,
+                                verticalAlignment = Alignment.Top,
                                 modifier = Modifier.fillMaxWidth().semantics {
                                     contentDescription = listOfNotNull(time, medicine.name, longText, snoozeText).joinToString(", ")
                                 }
@@ -599,6 +599,7 @@ fun PillsScreen(app: PillsApp, link: Intent?, resumed: Int, consumeLink: () -> U
                                 Text(
                                     time,
                                     style = MaterialTheme.typography.labelLarge,
+                                    modifier = Modifier.padding(top = 2.dp),
                                     color = if (long) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 Spacer(Modifier.width(10.dp))
